@@ -1,0 +1,32 @@
+GOVIET – BỘ GÕ TIẾNG VIỆT CHO macOS
+====================================
+
+CÀI ĐẶT
+1. Mở "Cài đặt GoViet" và bấm nút "Cài đặt".
+   (Nếu macOS báo không mở được: chuột phải vào app › Mở › Mở.)
+2. Chọn "GoViet" trên thanh menu (biểu tượng [Vi]),
+   hoặc nhấn phím 🌐 / Ctrl + Space để chuyển qua lại với ABC.
+3. Nếu chưa thấy GoViet: Cài đặt hệ thống › Bàn phím › Nguồn nhập ›
+   Sửa… › nút + › Tiếng Việt › GoViet. Có thể cần đăng xuất/đăng nhập lại 1 lần.
+
+CÁCH GÕ
+- Telex:  s sắc · f huyền · r hỏi · x ngã · j nặng · z xoá dấu
+          aa=â  ee=ê  oo=ô  aw=ă  ow=ơ  uw/w=ư  dd=đ
+          Ví dụ: Tieengs Vieetj -> Tiếng Việt
+- VNI:    1 sắc · 2 huyền · 3 hỏi · 4 ngã · 5 nặng · 0 xoá dấu
+          6 mũ (â ê ô) · 7 móc (ơ ư) · 8 trăng (ă) · 9 đ
+- Gõ phím dấu 2 lần để huỷ (ass -> as, aaa -> aa).
+- Từ không phải tiếng Việt (class, windows, google…) được giữ nguyên.
+- Đang gõ dở một từ, nhấn Esc để bỏ dấu từ đó.
+- Đổi Telex/VNI, kiểu đặt dấu (hòa/hoà): bấm biểu tượng [Vi] trên thanh menu.
+
+VÌ SAO KHÔNG LỖI DẤU TRÊN CHROME / SPOTLIGHT?
+GoViet dùng InputMethodKit – cơ chế bộ gõ chính thức của Apple. Chữ đang gõ được
+hiển thị có gạch chân và chỉ được ghi vào ô nhập khi bạn kết thúc từ (dấu cách,
+Enter, dấu câu…). Không giả lập phím Backspace như các bộ gõ cũ, nên thanh địa chỉ
+Chrome, ô tìm kiếm Spotlight, Safari, Messages… đều nhận đúng chữ.
+
+GỠ BỎ
+Mở lại "Cài đặt GoViet" và bấm "Gỡ bỏ".
+
+Yêu cầu: macOS 12 trở lên · Apple Silicon M1–M5.
