@@ -76,10 +76,16 @@ enum Settings {
         ])
     }
 
+    /// Báo cài đặt đã đổi. `object` là tên khoá vừa đổi; nil nghĩa là mọi khoá có thể đã đổi.
+    private static func notifyChanged(_ key: String?) {
+        NotificationCenter.default.post(name: .goVietSettingsChanged, object: key)
+    }
+
     private static func set(_ value: Any, _ key: String) {
         if let old = d.object(forKey: key) as? NSObject, let new = value as? NSObject, old == new { return }
         d.set(value, forKey: key)
-        NotificationCenter.default.post(name: .goVietSettingsChanged, object: nil)
+        if key == "macros" { cachedMacroTable = nil }
+        notifyChanged(key)
     }
 
     static var method: TypingMethod {
@@ -121,6 +127,14 @@ enum Settings {
         }
         set { set(newValue.map { ["k": $0.key, "v": $0.value] }, "macros") }
     }
+    /// Bảng tra gõ tắt giữ trong bộ nhớ; dựng lại ở lần tra đầu tiên sau khi bảng thay đổi.
+    private static var cachedMacroTable: MacroTable?
+    static var macroTable: MacroTable {
+        if let table = cachedMacroTable { return table }
+        let table = MacroTable(macros.map { (key: $0.key, value: $0.value) })
+        cachedMacroTable = table
+        return table
+    }
     static var hotkeyEnabled: Bool {
         get { d.bool(forKey: "hotkeyEnabled") } set { set(newValue, "hotkeyEnabled") }
     }
@@ -134,8 +148,9 @@ enum Settings {
         set {
             d.set(Int(newValue.modifiers.rawValue), forKey: "hotkeyMods")
             d.set(newValue.keyCode ?? -1, forKey: "hotkeyCode")
-            set(newValue.keyLabel + "#\(newValue.modifiers.rawValue)#\(newValue.keyCode ?? -1)", "hotkeySig")
+            // Ghi nhãn trước khi báo thay đổi, để menu dựng lại đọc được nhãn mới.
             d.set(newValue.keyLabel, forKey: "hotkeyLabel")
+            set(newValue.keyLabel + "#\(newValue.modifiers.rawValue)#\(newValue.keyCode ?? -1)", "hotkeySig")
         }
     }
     static var playSound: Bool {
@@ -157,7 +172,7 @@ enum Settings {
                 } catch {
                     NSLog("GoViet login item: \(error)")
                 }
-                NotificationCenter.default.post(name: .goVietSettingsChanged, object: nil)
+                notifyChanged("launchAtLogin")
             }
         }
     }
@@ -168,6 +183,7 @@ enum Settings {
                     "hotkeyLabel", "hotkeySig", "playSound", "showHUD", "macros"] {
             d.removeObject(forKey: key)
         }
-        NotificationCenter.default.post(name: .goVietSettingsChanged, object: nil)
+        cachedMacroTable = nil
+        notifyChanged(nil)
     }
 }

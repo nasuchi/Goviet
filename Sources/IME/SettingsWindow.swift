@@ -20,7 +20,7 @@ final class SettingsModel: ObservableObject {
     @Published var checkSpelling = Settings.checkSpelling { didSet { save { Settings.checkSpelling = checkSpelling } } }
     @Published var quickW = Settings.quickW { didSet { save { Settings.quickW = quickW } } }
     @Published var macrosEnabled = Settings.macrosEnabled { didSet { save { Settings.macrosEnabled = macrosEnabled } } }
-    @Published var macros = Settings.macros { didSet { save { Settings.macros = macros } } }
+    @Published var macros = Settings.macros { didSet { save { scheduleMacroSave() } } }
     @Published var hotkeyEnabled = Settings.hotkeyEnabled { didSet { save { Settings.hotkeyEnabled = hotkeyEnabled } } }
     @Published var playSound = Settings.playSound { didSet { save { Settings.playSound = playSound } } }
     @Published var showHUD = Settings.showHUD { didSet { save { Settings.showHUD = showHUD } } }
@@ -33,12 +33,24 @@ final class SettingsModel: ObservableObject {
     private var monitor: Any?
     private var maxMods: NSEvent.ModifierFlags = []
     private var observer: Any?
+    private var windowObservers: [Any] = []
+    private var pendingMacroSave: DispatchWorkItem?
 
     var loginSupported: Bool { if #available(macOS 13.0, *) { return true } else { return false } }
 
     init() {
-        observer = NotificationCenter.default.addObserver(forName: .goVietSettingsChanged, object: nil, queue: .main) { [weak self] _ in
-            self?.reload()
+        observer = NotificationCenter.default.addObserver(forName: .goVietSettingsChanged, object: nil, queue: .main) { [weak self] note in
+            self?.reload(note.object as? String)
+        }
+        // Mục khởi động cùng máy có thể bị đổi trong Cài đặt hệ thống, nên đọc lại khi quay về cửa sổ.
+        windowObservers.append(NotificationCenter.default.addObserver(forName: NSWindow.didBecomeKeyNotification, object: nil, queue: .main) { [weak self] _ in
+            self?.reload("launchAtLogin")
+        })
+        // Rời cửa sổ, đóng cửa sổ hoặc thoát app thì ghi ngay, không đợi hết 0,4 giây.
+        for name in [NSWindow.didResignKeyNotification, NSWindow.willCloseNotification, NSApplication.willTerminateNotification] {
+            windowObservers.append(NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                self?.flushMacros()
+            })
         }
     }
 
@@ -46,32 +58,56 @@ final class SettingsModel: ObservableObject {
         if !reloading { block() }
     }
 
-    func reload() {
+    /// Đọc lại cài đặt đã lưu. `key` là khoá vừa đổi; nil = đọc lại tất cả (bỏ phần gõ tắt chưa ghi).
+    func reload(_ key: String? = nil) {
         reloading = true
         defer { reloading = false }
-        if vietnameseOn != Settings.vietnameseOn { vietnameseOn = Settings.vietnameseOn }
-        if method != Settings.method.rawValue { method = Settings.method.rawValue }
-        if charset != Settings.charset.rawValue { charset = Settings.charset.rawValue }
-        if showDock != Settings.showDock { showDock = Settings.showDock }
-        if showMenuBar != Settings.showMenuBar { showMenuBar = Settings.showMenuBar }
-        if coloredIcon != Settings.coloredIcon { coloredIcon = Settings.coloredIcon }
-        if launchAtLogin != Settings.launchAtLogin { launchAtLogin = Settings.launchAtLogin }
-        if modernTone != Settings.modernTone { modernTone = Settings.modernTone }
-        if checkSpelling != Settings.checkSpelling { checkSpelling = Settings.checkSpelling }
-        if quickW != Settings.quickW { quickW = Settings.quickW }
-        if macrosEnabled != Settings.macrosEnabled { macrosEnabled = Settings.macrosEnabled }
-        let m = Settings.macros
-        if macros.map({ [$0.key, $0.value] }) != m.map({ [$0.key, $0.value] }) { macros = m }
-        if hotkeyEnabled != Settings.hotkeyEnabled { hotkeyEnabled = Settings.hotkeyEnabled }
-        if playSound != Settings.playSound { playSound = Settings.playSound }
-        if showHUD != Settings.showHUD { showHUD = Settings.showHUD }
-        hotkeyText = Settings.hotkey.display
+        func changed(_ k: String) -> Bool { key == nil || key == k }
+        if changed("vietnameseOn"), vietnameseOn != Settings.vietnameseOn { vietnameseOn = Settings.vietnameseOn }
+        if changed("method"), method != Settings.method.rawValue { method = Settings.method.rawValue }
+        if changed("charset"), charset != Settings.charset.rawValue { charset = Settings.charset.rawValue }
+        if changed("showDock"), showDock != Settings.showDock { showDock = Settings.showDock }
+        if changed("showMenuBar"), showMenuBar != Settings.showMenuBar { showMenuBar = Settings.showMenuBar }
+        if changed("coloredIcon"), coloredIcon != Settings.coloredIcon { coloredIcon = Settings.coloredIcon }
+        if changed("launchAtLogin"), launchAtLogin != Settings.launchAtLogin { launchAtLogin = Settings.launchAtLogin }
+        if changed("modernTone"), modernTone != Settings.modernTone { modernTone = Settings.modernTone }
+        if changed("checkSpelling"), checkSpelling != Settings.checkSpelling { checkSpelling = Settings.checkSpelling }
+        if changed("quickW"), quickW != Settings.quickW { quickW = Settings.quickW }
+        if changed("macrosEnabled"), macrosEnabled != Settings.macrosEnabled { macrosEnabled = Settings.macrosEnabled }
+        if changed("macros") {
+            pendingMacroSave?.cancel()
+            pendingMacroSave = nil
+            let m = Settings.macros
+            if macros.map({ [$0.key, $0.value] }) != m.map({ [$0.key, $0.value] }) { macros = m }
+        }
+        if changed("hotkeyEnabled"), hotkeyEnabled != Settings.hotkeyEnabled { hotkeyEnabled = Settings.hotkeyEnabled }
+        if changed("playSound"), playSound != Settings.playSound { playSound = Settings.playSound }
+        if changed("showHUD"), showHUD != Settings.showHUD { showHUD = Settings.showHUD }
+        if changed("hotkeySig") { hotkeyText = Settings.hotkey.display }
+    }
+
+    // MARK: Ghi bảng gõ tắt
+
+    /// Gộp các ký tự gõ liên tiếp thành một lần ghi, sau khi ngừng gõ 0,4 giây.
+    private func scheduleMacroSave() {
+        pendingMacroSave?.cancel()
+        let work = DispatchWorkItem { [weak self] in self?.flushMacros() }
+        pendingMacroSave = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4, execute: work)
+    }
+
+    /// Ghi ngay phần đang chờ (nếu có).
+    func flushMacros() {
+        guard let work = pendingMacroSave else { return }
+        work.cancel()
+        pendingMacroSave = nil
+        Settings.macros = macros
     }
 
     // MARK: Gõ tắt
 
-    func addMacro() { macros.append(MacroItem(key: "", value: "")) }
-    func removeMacro(_ id: UUID) { macros.removeAll { $0.id == id } }
+    func addMacro() { macros.append(MacroItem(key: "", value: "")); flushMacros() }
+    func removeMacro(_ id: UUID) { macros.removeAll { $0.id == id }; flushMacros() }
 
     func keyBinding(_ id: UUID) -> Binding<String> {
         Binding(get: { self.macros.first { $0.id == id }?.key ?? "" },
@@ -90,6 +126,7 @@ final class SettingsModel: ObservableObject {
         e.method = Settings.method
         e.modernTone = Settings.modernTone
         macros[i].value = e.convertPhrase(macros[i].value)
+        flushMacros()
     }
 
     // MARK: Ghi phím tắt

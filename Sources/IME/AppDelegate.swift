@@ -19,9 +19,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         buildMainMenu()
         applyAppearance()
         hotkeys.register()
-        NotificationCenter.default.addObserver(forName: .goVietSettingsChanged, object: nil, queue: .main) { [weak self] _ in
-            self?.applyAppearance()
-            self?.hotkeys.register()
+        NotificationCenter.default.addObserver(forName: .goVietSettingsChanged, object: nil, queue: .main) { [weak self] note in
+            self?.settingsChanged(note.object as? String)
         }
         if CommandLine.arguments.contains("--settings") { openSettings(tab: 0) }
     }
@@ -41,27 +40,67 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     // MARK: - Dock + thanh menu
 
+    /// Chỉ cập nhật phần phụ thuộc vào khoá vừa đổi; nil = cập nhật tất cả.
+    private func settingsChanged(_ key: String?) {
+        switch key {
+        case nil:
+            applyAppearance()
+            hotkeys.register()
+        case "vietnameseOn":
+            updateBadge()
+            updateStatusIcon()
+            updateStatusMenu()
+        case "method", "charset":
+            updateStatusMenu()
+        case "coloredIcon":
+            updateStatusIcon()
+        case "showDock", "showMenuBar":
+            applyAppearance()
+        case "hotkeySig":
+            updateStatusMenu()
+            hotkeys.register()
+        case "hotkeyEnabled":
+            hotkeys.register()
+        default:
+            break // các khoá còn lại được đọc trực tiếp khi dùng, không ảnh hưởng giao diện
+        }
+    }
+
     func applyAppearance() {
-        let vn = Settings.vietnameseOn
         let wantDock = Settings.showDock
         let policy: NSApplication.ActivationPolicy = wantDock ? .regular : .accessory
         if NSApp.activationPolicy() != policy {
             NSApp.setActivationPolicy(policy)
             if wantDock, let icon = NSImage(named: "AppIcon") { NSApp.applicationIconImage = icon }
         }
-        NSApp.dockTile.badgeLabel = wantDock ? (vn ? "VI" : "EN") : nil
+        updateBadge()
 
         if Settings.showMenuBar {
             if statusItem == nil {
                 statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
             }
-            statusItem?.button?.image = StatusIcon.make(vietnamese: vn, colored: Settings.coloredIcon)
-            statusItem?.button?.toolTip = vn ? "GoViet – Tiếng Việt" : "GoViet – English"
-            statusItem?.menu = buildMenu(forDock: false)
+            updateStatusIcon()
+            updateStatusMenu()
         } else if let item = statusItem {
             NSStatusBar.system.removeStatusItem(item)
             statusItem = nil
         }
+    }
+
+    private func updateBadge() {
+        NSApp.dockTile.badgeLabel = Settings.showDock ? (Settings.vietnameseOn ? "VI" : "EN") : nil
+    }
+
+    private func updateStatusIcon() {
+        guard let button = statusItem?.button else { return }
+        let vn = Settings.vietnameseOn
+        button.image = StatusIcon.make(vietnamese: vn, colored: Settings.coloredIcon)
+        button.toolTip = vn ? "GoViet – Tiếng Việt" : "GoViet – English"
+    }
+
+    private func updateStatusMenu() {
+        guard let item = statusItem else { return }
+        item.menu = buildMenu(forDock: false)
     }
 
     // MARK: - Menu (giống GoTiengViet)
@@ -166,6 +205,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             settingsWindow = win
             settingsModel = model
         }
+        settingsModel?.flushMacros()
         settingsModel?.reload()
         settingsModel?.tab = tab
         NSApp.activate(ignoringOtherApps: true)

@@ -16,12 +16,14 @@ rm -rf "$OUT/ime" "$OUT/installer" "$OUT/icons" "$OUT/dmg" "$OUT"/*.app "$OUT"/*
 mkdir -p "$OUT"
 
 echo "==> Kiểm thử bộ xử lý tiếng Việt"
-swiftc -O -swift-version 5 Sources/Engine/VietEngine.swift Tests/run/main.swift -o "$OUT/tests"
+swiftc -O -swift-version 5 Sources/Engine/VietEngine.swift Sources/IME/MacroTable.swift Tests/run/main.swift -o "$OUT/tests"
 "$OUT/tests"
 
 echo "==> Tạo biểu tượng"
 swift Tools/make_icons.swift Resources/Art/icon_source.jpg "$OUT/icons" >/dev/null
-iconutil -c icns "$OUT/icons/AppIcon.iconset" -o "$OUT/icons/AppIcon.icns"
+# Dùng bản AppIcon.icns đã nén sẵn (0,37 MB). Nếu đổi icon_source.jpg thì phải tạo lại tệp này,
+# hoặc quay về bản chưa nén: iconutil -c icns "$OUT/icons/AppIcon.iconset" -o "$OUT/icons/AppIcon.icns"
+cp Resources/Art/AppIcon.icns "$OUT/icons/AppIcon.icns"
 tiffutil -cathidpicheck "$OUT/icons/menu16.png" "$OUT/icons/menu32.png" -out "$OUT/icons/MenuIcon.tiff" >/dev/null
 
 compile() { # $1=tên  $2=thư mục ra  $3...=cờ + file

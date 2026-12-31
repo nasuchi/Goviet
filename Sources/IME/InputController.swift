@@ -139,8 +139,8 @@ final class GoVietInputController: IMKInputController {
         if allowMacro, Settings.macrosEnabled {
             let raw = engine.rawText.lowercased()
             let shown = text.lowercased()
-            if let m = Settings.macros.first(where: { !$0.key.isEmpty && ($0.key == raw || $0.key == shown) }) {
-                text = m.value
+            if let value = Settings.macroTable.value(raw: raw, shown: shown) {
+                text = value
                 // Giữ kiểu viết hoa: "Vn" -> "Việt Nam", "VN" -> "VIỆT NAM"
                 if engine.rawText.count > 1, engine.rawText == engine.rawText.uppercased() {
                     text = text.uppercased()

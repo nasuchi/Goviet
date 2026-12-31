@@ -125,5 +125,30 @@ do {
     if e.output == "w" { passed += 1 } else { failed += 1; print("FAIL quickW:", e.output) }
 }
 
+// Gõ tắt: bảng tra phải cho cùng kết quả với cách dò lần lượt (mục trùng, khoá rỗng, khớp phím thô/chữ hiển thị)
+do {
+    typealias Item = (key: String, value: String)
+    func linear(_ items: [Item], _ raw: String, _ shown: String) -> String? {
+        items.first { !$0.key.isEmpty && ($0.key == raw || $0.key == shown) }?.value
+    }
+    let keys = ["", "vn", "as", "á", "a\u{301}", "ko"]
+    var tables: [[Item]] = [[]]
+    for length in 1...4 {
+        for n in 0..<Int(pow(Double(keys.count), Double(length))) {
+            var rest = n
+            tables.append((0..<length).map { i in
+                defer { rest /= keys.count }
+                return (key: keys[rest % keys.count], value: "v\(i)")
+            })
+        }
+    }
+    var mismatches = 0
+    for items in tables {
+        let table = MacroTable(items)
+        for raw in keys { for shown in keys where table.value(raw: raw, shown: shown) != linear(items, raw, shown) { mismatches += 1 } }
+    }
+    if mismatches == 0 { passed += 1 } else { failed += 1; print("FAIL macro table:", mismatches) }
+}
+
 print("Passed: \(passed), Failed: \(failed)")
 exit(failed == 0 ? 0 : 1)
